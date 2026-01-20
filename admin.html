@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Power Alerts — Admin</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root { --bd:#e5e7eb; --fg:#111827; --muted:#6b7280; --ok:#065f46; --err:#b91c1c; }
+    *{box-sizing:border-box} body{font-family:system-ui,Arial,sans-serif;color:var(--fg);max-width:980px;margin:32px auto;padding:0 16px}
+    h1{margin:0 0 8px} .muted{color:var(--muted)}
+    .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+    .card{border:1px solid var(--bd);border-radius:12px;padding:16px}
+    label{display:block;font-weight:600;margin-top:10px} input,button{width:100%;padding:10px;font-size:16px;margin-top:6px}
+    button{cursor:pointer;border:1px solid var(--bd);border-radius:8px;background:#111827;color:#fff}
+    pre{background:#f9fafb;border:1px solid var(--bd);padding:10px;border-radius:8px;max-height:320px;overflow:auto}
+    .ok{color:var(--ok)} .err{color:var(--err)}
+  </style>
+</head>
+<body>
+  <h1>⚡ Admin – Outage Notifications</h1>
+  <p class="muted">Alerts are sent <b>an Hour</b> before each scheduled start time.</p>
+
+  <div class="grid">
+    <!-- exact time -->
+    <div class="card">
+      <h2>Schedule (Exact time)</h2>
+      <form id="exactForm">
+        <label>Area ID</label>
+        <input name="areaId" value="village123" required />
+        <label>Start At (local)</label>
+        <input name="startAt" type="datetime-local" required />
+        <label>Duration (mins)</label>
+        <input name="duration" type="number" value="30" required />
+        <label>Reason</label>
+        <input name="reason" value="Maintenance" />
+        <button>Schedule</button>
+      </form>
+      <p id="exactMsg" class="muted"></p>
+    </div>
+
+    <!-- relative time -->
+    <div class="card">
+      <h2>Schedule (in X minutes)</h2>
+      <form id="inForm">
+        <label>Area ID</label>
+        <input name="areaId" value="village123" required />
+        <label>Minutes from now</label>
+        <input name="minutes" type="number" value="30" required />
+        <label>Duration (mins)</label>
+        <input name="duration" type="number" value="30" required />
+        <label>Reason</label>
+        <input name="reason" value="Demo" />
+        <button>Schedule</button>
+      </form>
+      <p id="inMsg" class="muted"></p>
+    </div>
+
+    <!-- unscheduled -->
+    <div class="card">
+      <h2>Unscheduled (Send now)</h2>
+      <form id="unsForm">
+        <label>Area ID</label>
+        <input name="areaId" value="village123" required />
+        <label>Reason</label>
+        <input name="reason" value="Fault repair" />
+        <button>Broadcast Now</button>
+      </form>
+      <p id="unsMsg" class="muted"></p>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h2>Outages</h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button id="loadOutages" style="flex:0 0 auto">Refresh</button>
+      <button id="runCronNow" style="flex:0 0 auto">Run notifier now (test)</button>
+    </div>
+    <pre id="outagesBox" class="muted" style="margin-top:10px">—</pre>
+    <p id="runMsg" class="muted"></p>
+  </div>
+  <script>
+    const $ = s => document.querySelector(s);
+
+    // 🧠 Base URL auto-detect (use backend if page opened as file)
+    const API_BASE = location.origin.startsWith("http")
+      ? location.origin
+      : "http://localhost:5000";
+
+    async function postJSON(endpoint, body) {
+      const res = await fetch(`${API_BASE}${endpoint}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      return { ok: res.ok, data };
+    }
+
+    // exact schedule
+    $("#exactForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target).entries());
+      const { ok, data } = await postJSON("/admin/outages", {
+        areaId: f.areaId,
+        startAt: f.startAt,
+        duration: Number(f.duration),
+        reason: f.reason
+      });
+      $("#exactMsg").textContent = ok ? data.message : (data.error || "Error");
+      $("#exactMsg").className = ok ? "ok" : "err";
+    });
+
+    // relative schedule
+    $("#inForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target).entries());
+      const { ok, data } = await postJSON("/admin/outages/in", {
+        areaId: f.areaId,
+        minutes: Number(f.minutes),
+        duration: Number(f.duration),
+        reason: f.reason
+      });
+      $("#inMsg").textContent = ok ? data.message : (data.error || "Error");
+      $("#inMsg").className = ok ? "ok" : "err";
+    });
+
+    // unscheduled (immediate)
+    $("#unsForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target).entries());
+      const { ok, data } = await postJSON("/admin/unscheduled", {
+        areaId: f.areaId,
+        reason: f.reason
+      });
+      $("#unsMsg").textContent = ok ? data.message : (data.error || "Error");
+      $("#unsMsg").className = ok ? "ok" : "err";
+    });
+
+    // list outages
+    $("#loadOutages").addEventListener("click", async () => {
+      const res = await fetch(`${API_BASE}/admin/outages`);
+      const data = await res.json();
+      $("#outagesBox").textContent = JSON.stringify(data, null, 2);
+    });
+
+    // manual notifier
+    $("#runCronNow").addEventListener("click", async () => {
+      const { ok, data } = await postJSON("/admin/run-cron-now", {});
+      $("#runMsg").textContent = ok ? data.message : (data.error || "Error");
+      $("#runMsg").className = ok ? "ok" : "err";
+    });
+  </script>
+</body>
+</html>

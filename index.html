@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Power Alerts — Resident</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root { --bd:#e5e7eb; --fg:#111827; --muted:#6b7280; --ok:#065f46; --err:#b91c1c; }
+    *{box-sizing:border-box} body{font-family:system-ui,Arial,sans-serif;color:var(--fg);max-width:720px;margin:32px auto;padding:0 16px}
+    h1{margin:0 0 4px} .muted{color:var(--muted)} .card{border:1px solid var(--bd);border-radius:12px;padding:16px;margin:16px 0}
+    label{display:block;font-weight:600;margin-top:10px} input,button{width:100%;padding:10px;font-size:16px;margin-top:6px}
+    button{cursor:pointer;border:1px solid var(--bd);border-radius:8px;background:#111827;color:#fff}
+    pre{background:#f9fafb;border:1px solid var(--bd);padding:10px;border-radius:8px;max-height:260px;overflow:auto}
+    .ok{color:var(--ok)} .err{color:var(--err)}
+  </style>
+</head>
+<body>
+  <h1>⚡ Electricity Power Alerts</h1>
+  <p class="muted">Register once to receive SMS alerts <b>an Hour</b> before scheduled cuts.</p>
+
+  <div class="card">
+    <h2>Resident Registration</h2>
+    <form id="registerForm">
+      <label>Name</label>
+      <input name="name" placeholder="Your name" required />
+      <label>Phone (10-digit, no +91)</label>
+      <input 
+        name="phone"
+        placeholder="9876543210"
+        required
+        pattern="\d{10}"
+        title="Enter 10 digits only"
+      />
+      <label>Area ID</label>
+      <input name="areaId" value="village123" required />
+      <button>Register</button>
+    </form>
+    <p id="regMsg" class="muted"></p>
+  </div>
+
+  <div class="card">
+    <h2>Registered Users</h2>
+    <button id="loadUsers">Refresh</button>
+    <pre id="usersBox" class="muted">—</pre>
+  </div>
+
+
+  <script>
+    const $ = s => document.querySelector(s);
+
+    // 🧠 Auto-detect backend origin (works even if opened from file://)
+    const API_BASE = location.origin.startsWith("http")
+      ? location.origin
+      : "http://localhost:5000";
+
+    // --- Register form
+    $("#registerForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.target).entries());
+      try {
+        const res = await fetch(`${API_BASE}/user/register`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        $("#regMsg").textContent = data.message || data.error || "Done";
+        $("#regMsg").className = res.ok ? "ok" : "err";
+        if (res.ok) e.target.reset();
+      } catch (err) {
+        $("#regMsg").textContent = err.message;
+        $("#regMsg").className = "err";
+      }
+    });
+
+    // --- Load registered users
+    $("#loadUsers").addEventListener("click", async () => {
+      try {
+        const res = await fetch(`${API_BASE}/user`);
+        const data = await res.json();
+        $("#usersBox").textContent = JSON.stringify(data, null, 2);
+      } catch (err) {
+        $("#usersBox").textContent = `Error: ${err.message}`;
+      }
+    });
+  </script>
+</body>
+</html>
